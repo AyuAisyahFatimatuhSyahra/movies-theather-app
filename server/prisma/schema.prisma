@@ -1,0 +1,221 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String     @id @default(uuid())
+  email         String     @unique
+  name          String?
+  emailVerified Boolean
+  image         String?    @db.Text
+  createdAt     DateTime
+  updatedAt     DateTime
+  sessions      Session[]
+  accounts      Account[]
+  orders        Order[] // New relation
+  feedbacks     Feedback[] // New relation
+
+  role       String?   @db.Text
+  banned     Boolean?
+  banReason  String?   @db.Text
+  banExpires DateTime?
+
+  phoneNumber         String?
+  phoneNumberVerified Boolean?
+
+  @@map("user")
+  @@unique([phoneNumber])
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime
+  updatedAt DateTime
+  ipAddress String?  @db.Text
+  userAgent String?  @db.Text
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  impersonatedBy String? @db.Text
+
+  @@unique([token])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String    @db.Text
+  providerId            String    @db.Text
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @db.Text
+  refreshToken          String?   @db.Text
+  idToken               String?   @db.Text
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?   @db.Text
+  password              String?   @db.Text
+  createdAt             DateTime
+  updatedAt             DateTime
+
+  @@map("account")
+}
+
+model Verification {
+  id         String    @id
+  identifier String    @db.Text
+  value      String    @db.Text
+  expiresAt  DateTime
+  createdAt  DateTime?
+  updatedAt  DateTime?
+
+  @@map("verification")
+}
+
+// Additional models for the cinema system
+
+model Movie {
+  id          String    @id @default(uuid())
+  scheduleId  String
+  studioId    String
+  genreId     String
+  title       String
+  isDeleted   Boolean   @default(false)
+  releaseDate DateTime
+  description String?   @db.Text
+  schedule    Schedule? @relation(fields: [scheduleId], references: [id])
+  studio      Studio    @relation(fields: [studioId], references: [id], onDelete: Cascade)
+  genre       Genre     @relation(fields: [genreId], references: [id])
+  tickets     Ticket[]
+
+  SeatBooking SeatBooking[]
+  Feedback    Feedback[]
+
+  @@map("movie")
+}
+
+model Schedule {
+  id        String   @id @default(uuid())
+  date      DateTime
+  startTime DateTime
+  endTime   DateTime
+  movies    Movie[]
+
+  SeatBooking SeatBooking[]
+
+  @@map("schedule")
+}
+
+model Studio {
+  id     String  @id @default(uuid())
+  name   String
+  movies Movie[]
+  seats  Seat[]
+
+  @@map("studio")
+}
+
+model Seat {
+  id       String @id @default(uuid())
+  seatNo   String
+  studioId String
+  studio   Studio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+
+  SeatBooking SeatBooking[]
+
+  @@map("seat")
+}
+
+model Genre {
+  id     String  @id @default(uuid())
+  name   String
+  movies Movie[]
+
+  @@map("genre")
+}
+
+model Ticket {
+  id           String   @id @default(uuid())
+  movieId      String
+  price        Decimal  @db.Decimal(10, 2)
+  purchaseTime DateTime
+  movie        Movie    @relation(fields: [movieId], references: [id])
+  order        Order?
+
+  SeatBooking SeatBooking[]
+
+  @@map("ticket")
+}
+
+model Order {
+  id              String   @id @default(uuid())
+  userId          String
+  paymentDate     DateTime
+  totalAmount     Decimal  @db.Decimal(10, 2)
+  transactionCode String   @unique
+  user            User     @relation(fields: [userId], references: [id])
+  payment         Payment?
+  ticket          Ticket   @relation(fields: [ticketId], references: [id])
+  ticketId        String   @unique
+
+  @@map("order")
+}
+
+model Payment {
+  id          String @id @default(uuid())
+  orderId     String @unique
+  paymentType String
+  order       Order  @relation(fields: [orderId], references: [id])
+
+  @@map("payment")
+}
+
+model Feedback {
+  id        String   @id @default(uuid())
+  userId    String
+  comment   String   @db.Text
+  replyDate DateTime
+  movieId   String
+  movie     Movie    @relation(fields: [movieId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@map("feedback")
+}
+
+model SeatBooking {
+  id         String   @id @default(uuid())
+  seatId     String
+  scheduleId String
+  movieId    String
+  ticketId   String
+  seat       Seat     @relation(fields: [seatId], references: [id], map: "seat_booking_seat_fkey")
+  schedule   Schedule @relation(fields: [scheduleId], references: [id], map: "seat_booking_schedule_fkey")
+  movie      Movie    @relation(fields: [movieId], references: [id], map: "seat_booking_movie_fkey")
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], map: "seat_booking_ticket_fkey")
+  createdAt  DateTime @default(now())
+
+  @@unique([seatId, scheduleId, movieId])
+  @@map("seat_booking")
+}
+
+model Jwks {
+  id         String   @id
+  publicKey  String   @db.Text
+  privateKey String   @db.Text
+  createdAt  DateTime
+
+  @@map("jwks")
+}
